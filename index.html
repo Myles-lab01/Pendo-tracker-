@@ -138,7 +138,7 @@ function ym(d){return iso(d).slice(0,7)}
 
 var localOld=[];try{localOld=JSON.parse(ls(LSK)||"[]")||[]}catch(e){}
 
-function putEntry(e){e.uid=uid;var i=-1;all.forEach(function(x,k){if(x.id===e.id)i=k});if(i<0)all.push(e);else all[i]=e;render();
+function putEntry(e){e.uid=uid;e.en=en;var i=-1;all.forEach(function(x,k){if(x.id===e.id)i=k});if(i<0)all.push(e);else all[i]=e;render();
  return setDoc(doc(db,"entries",e.id),e).catch(function(){alert("Could not save. Check your connection and try again.")})}
 function delEntry(id){all=all.filter(function(x){return x.id!==id});render();deleteDoc(doc(db,"entries",id)).catch(function(){alert("Could not delete. Check your connection.")})}
 function mine(){return all}
@@ -224,7 +224,7 @@ function rLen(p){var s=0;for(var i=2;i<p.length;i+=2)s+=hav(p[i-2],p[i-1],p[i],p
 function rRender(){
  $("rAdmin").classList.toggle("hide",!admin||!$("rMapWrap").classList.contains("hide"));
  $("rList").innerHTML=routes.length?routes.map(function(r){return '<div class="card"><b>'+esc(r.name)+'</b><div class="mu">'+r.km+' km · '+(r.notes||[]).length+' note(s)</div><div class="row" style="margin-top:8px"><button data-follow="'+esc(r.id)+'">Follow</button>'+(admin?'<button class="del" data-rdel="'+esc(r.id)+'" style="flex:0 0 auto">Delete</button>':'')+'</div></div>'}).join(""):'<div class="card mu">No routes yet.'+(admin?' Tap "Record a new route" and drive it once.':'')+'</div>'}
-function ensureMap(){if(!map){map=L.map("rMap").setView([25.2854,51.531],12);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);layer=L.layerGroup().addTo(map);map.on("dragstart",function(){follow=false})}
+function ensureMap(){if(!map){map=L.map("rMap").setView([25.2854,51.531],12);var carto=L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:19,attribution:"© OpenStreetMap contributors © CARTO"}),osm=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"});carto.addTo(map);L.control.layers({"English labels":carto,"Local labels":osm},null,{collapsed:true}).addTo(map);layer=L.layerGroup().addTo(map);map.on("dragstart",function(){follow=false})}
  layer.clearLayers();me=null;setTimeout(function(){map.invalidateSize()},50)}
 function openMap(t){$("rList").classList.add("hide");$("rAdmin").classList.add("hide");$("rMapWrap").classList.remove("hide");$("rTitle").textContent=t;ensureMap()}
 function closeMap(){stopGps();cur=null;rec=null;$("rMapWrap").classList.add("hide");$("rList").classList.remove("hide");$("rNote").classList.add("hide");rRender()}
@@ -287,8 +287,8 @@ else{
   if(!u){stopGps();uid=null;admin=false;all=[];rows=[];en="";resetForm();authUI(false);return}
   uid=u.uid;en=(u.email||"").split("@")[0];admin=false;
   try{admin=(await getDoc(doc(db,"admins",uid))).exists()}catch(x){}
-  var q=admin?collection(db,"entries"):query(collection(db,"entries"),where("uid","==",uid)),first=true;
-  unsub=onSnapshot(q,function(sn){rows=sn.docs.map(function(d){return d.data()});all=rows.filter(function(r){return r.uid===uid});if(first){first=false;migrate()}render()},function(){});
+  var q=admin?collection(db,"entries"):query(collection(db,"entries"),where("en","==",en)),first=true;
+  unsub=onSnapshot(q,function(sn){rows=sn.docs.map(function(d){return d.data()});all=rows.filter(function(r){return r.en===en});if(first){first=false;migrate()}render()},function(){});
   unsubR=onSnapshot(collection(db,"routes"),function(sn){routes=sn.docs.map(function(d){return d.data()}).sort(function(a,b){return a.name<b.name?-1:1});rRender()},function(){});authUI(true)})
 }
 </script>
