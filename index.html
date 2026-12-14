@@ -94,6 +94,7 @@ nav button.on{color:var(--ac)}
 
 <section id="v-routes" class="hide">
 <h1>Routes</h1>
+<div id="rResume" class="card hide"><b>Unfinished recording</b><div class="mu" id="rResTxt"></div><div class="row" style="margin-top:8px"><button id="rResBtn">Resume</button><button class="del" id="rResDel">Discard</button></div></div>
 <div id="rList"></div>
 <div id="rAdmin" class="hide"><button class="sec" id="rRec" style="width:100%">Record a new route</button></div>
 <div id="rMapWrap" class="hide">
@@ -145,7 +146,8 @@ function delEntry(id){all=all.filter(function(x){return x.id!==id});render();del
 var drv=null;function mine(){return all}
 function everyone(){return rows}
 
-function show(v){["home","duty","sum","routes"].forEach(function(x){$("v-"+x).classList.toggle("hide",x!==v)});
+var tab=null;function startTab(){var t=tab||ls("shiftTracker.tab");return["home","duty","sum","routes"].indexOf(t)>=0?t:"home"}
+function show(v){tab=v;lset("shiftTracker.tab",v);["home","duty","sum","routes"].forEach(function(x){$("v-"+x).classList.toggle("hide",x!==v)});
  document.querySelectorAll("nav button").forEach(function(b){b.classList.toggle("on",b.dataset.v===v)});render();if(v==="routes"){rRender();setTimeout(function(){map&&map.invalidateSize()},60)}}
 document.querySelectorAll("nav button").forEach(function(b){b.onclick=function(){show(b.dataset.v)}});
 
@@ -226,7 +228,7 @@ resetForm();render();
 var routes=[],map=null,layer=null,me=null,watch=null,cur=null,rec=null,follow=true,wake=null,unsubR=null;
 function hav(a,b,c,d){var R=6371000,t=Math.PI/180,x=(c-a)*t,y=(d-b)*t,h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*t)*Math.cos(c*t)*Math.sin(y/2)*Math.sin(y/2);return 2*R*Math.asin(Math.sqrt(h))}
 function rLen(p){var s=0;for(var i=2;i<p.length;i+=2)s+=hav(p[i-2],p[i-1],p[i],p[i+1]);return s}
-function rRender(){
+function rRender(){resBanner();
  $("rAdmin").classList.toggle("hide",!admin||!$("rMapWrap").classList.contains("hide"));
  $("rList").innerHTML=routes.length?routes.map(function(r){return '<div class="card"><b>'+esc(r.name)+'</b><div class="mu">'+r.km+' km · '+(r.notes||[]).length+' note(s)</div><div class="row" style="margin-top:8px"><button data-follow="'+esc(r.id)+'">Follow</button>'+(admin?'<button class="del" data-rdel="'+esc(r.id)+'" style="flex:0 0 auto">Delete</button>':'')+'</div></div>'}).join(""):'<div class="card mu">No routes yet.'+(admin?' Tap "Record a new route" and drive it once.':'')+'</div>'}
 function ensureMap(){if(!map){map=L.map("rMap").setView([25.2854,51.531],12);var esri=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Tiles © Esri"}),osm=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"});
@@ -235,10 +237,17 @@ function ensureMap(){if(!map){map=L.map("rMap").setView([25.2854,51.531],12);var
  layer.clearLayers();me=null;setTimeout(function(){map.invalidateSize()},50)}
 function openMap(t){$("rList").classList.add("hide");$("rAdmin").classList.add("hide");$("rMapWrap").classList.remove("hide");$("rTitle").textContent=t;ensureMap()}
 function closeMap(){stopGps();cur=null;rec=null;$("rMapWrap").classList.add("hide");$("rList").classList.remove("hide");$("rNote").classList.add("hide");rRender()}
-function startGps(cb){if(!navigator.geolocation){alert("GPS is not available on this phone or browser.");return false}
+var nat=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()),BG=null;
+function startGps(cb0){var cb=function(p){touch();cb0(p)};
+ if(nat){BG=BG||Capacitor.registerPlugin("BackgroundGeolocation");watch="pending";
+  BG.addWatcher({backgroundTitle:"Shift Tracker route",backgroundMessage:"Tracking your location for the route.",requestPermissions:true,stale:false,distanceFilter:5},function(l,e){
+   if(e){$("rStat").textContent=e.code==="NOT_AUTHORIZED"?"Location permission is needed.":"GPS error. Try again.";if(e.code==="NOT_AUTHORIZED"&&confirm("Open settings to allow location?"))BG.openSettings();return}
+   cb({coords:{latitude:l.latitude,longitude:l.longitude,accuracy:l.accuracy}})}).then(function(id){if(watch==="pending")watch=id;else BG.removeWatcher({id:id})});
+  return true}
+ if(!navigator.geolocation){alert("GPS is not available on this phone or browser.");return false}
  watch=navigator.geolocation.watchPosition(cb,function(e){$("rStat").textContent=e.code===1?"Location is blocked. Allow location for this site in Chrome settings.":"Waiting for GPS signal…"},{enableHighAccuracy:true,maximumAge:2000,timeout:30000});
  try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(function(w){wake=w}).catch(function(){})}catch(x){}return true}
-function stopGps(){if(watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(watch);watch=null;try{wake&&wake.release()}catch(x){}wake=null}
+function stopGps(){if(watch!=null){if(nat){if(watch!=="pending")BG.removeWatcher({id:watch})}else if(navigator.geolocation)navigator.geolocation.clearWatch(watch)}watch=null;try{wake&&wake.release()}catch(x){}wake=null}
 function dot(la,lo){if(!me)me=L.circleMarker([la,lo],{radius:9,color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1}).addTo(map);else me.setLatLng([la,lo]);if(follow)map.setView([la,lo],Math.max(map.getZoom(),16))}
 function startFollow(id){var r=routes.filter(function(x){return x.id===id})[0];if(!r)return;cur=r;openMap(r.name);
  var ll=[];for(var i=0;i<r.pts.length;i+=2)ll.push([r.pts[i],r.pts[i+1]]);
@@ -251,53 +260,80 @@ function startFollow(id){var r=routes.filter(function(x){return x.id===id})[0];i
   var best=1e12,bi=0;for(var i=0;i<cur.pts.length;i+=2){var d=hav(la,lo,cur.pts[i],cur.pts[i+1]);if(d<best){best=d;bi=i/2}}
   var tot=cur.cum[cur.cum.length-1]||1,done=cur.cum[bi],near=(cur.notes||[]).filter(function(n){return hav(la,lo,n.la,n.lo)<80})[0];
   $("rStat").innerHTML=(best>50?'<b style="color:var(--rd)">OFF ROUTE · '+Math.round(best)+' m away</b>':'On route')+' · '+Math.round(done/tot*100)+'% · '+((tot-done)/1000).toFixed(1)+' km left'+(near?'<br><b>Note: '+esc(near.t)+'</b>':'')})}
-function startRec(){rec={pts:[],notes:[],last:null};openMap("Recording…");$("rNote").classList.remove("hide");follow=true;
- var line=L.polyline([],{color:"#7a1c34",weight:6}).addTo(layer);$("rStat").textContent="Waiting for GPS…";
+function saveRec(){if(rec)lset("shiftTracker.rec",JSON.stringify({pts:rec.pts,notes:rec.notes}))}
+function savedRec(){try{var v=JSON.parse(ls("shiftTracker.rec")||"null");return v&&v.pts&&v.pts.length>=6?v:null}catch(x){return null}}
+function resBanner(){var v=savedRec(),vis=!!(admin&&v&&!rec&&$("rMapWrap").classList.contains("hide"));$("rResume").classList.toggle("hide",!vis);if(vis)$("rResTxt").textContent=(rLen(v.pts)/1000).toFixed(2)+" km recorded before you left."}
+function startRec(init){rec={pts:init?init.pts.slice():[],notes:init?(init.notes||[]).slice():[],last:null};
+ if(rec.pts.length>=2)rec.last=[rec.pts[rec.pts.length-2],rec.pts[rec.pts.length-1]];
+ openMap("Recording…");$("rNote").classList.remove("hide");follow=true;
+ var ll=[];for(var i=0;i<rec.pts.length;i+=2)ll.push([rec.pts[i],rec.pts[i+1]]);
+ var line=L.polyline(ll,{color:"#7a1c34",weight:6}).addTo(layer);
+ rec.notes.forEach(function(n){L.circleMarker([n.la,n.lo],{radius:8,color:"#17312f",weight:2,fillColor:"#8BCBC5",fillOpacity:1}).addTo(layer)});
+ if(ll.length>1)map.fitBounds(line.getBounds(),{padding:[20,20]});
+ $("rStat").textContent="Waiting for GPS…";
  startGps(function(p){var la=p.coords.latitude,lo=p.coords.longitude;dot(la,lo);
   if(p.coords.accuracy>40){$("rStat").textContent="Weak GPS (±"+Math.round(p.coords.accuracy)+" m)";return}
-  if(!rec.last||hav(rec.last[0],rec.last[1],la,lo)>=10){rec.pts.push(+la.toFixed(5),+lo.toFixed(5));rec.last=[la,lo];line.addLatLng([la,lo])}
+  if(!rec.last||hav(rec.last[0],rec.last[1],la,lo)>=10){rec.pts.push(+la.toFixed(5),+lo.toFixed(5));rec.last=[la,lo];line.addLatLng([la,lo]);saveRec()}
   $("rStat").textContent="Recording · "+(rLen(rec.pts)/1000).toFixed(2)+" km · "+rec.notes.length+" note(s)"})}
-$("rRec").onclick=startRec;
+$("rRec").onclick=function(){startRec()};
+$("rResBtn").onclick=function(){var v=savedRec();if(v)startRec(v)};
+$("rResDel").onclick=function(){if(confirm("Discard the unfinished recording?")){lset("shiftTracker.rec","");resBanner()}};
 $("rCenter").onclick=function(){follow=true;if(me)map.setView(me.getLatLng(),17)};
-$("rNote").onclick=function(){if(!rec||!rec.last){alert("Wait for a GPS fix first.");return}var t=prompt("Note for this spot (e.g. low bridge, school zone, tight turn)");if(t&&t.trim()){rec.notes.push({la:rec.last[0],lo:rec.last[1],t:t.trim()});L.circleMarker(rec.last,{radius:8,color:"#17312f",weight:2,fillColor:"#8BCBC5",fillOpacity:1}).addTo(layer)}};
+$("rNote").onclick=function(){if(!rec||!rec.last){alert("Wait for a GPS fix first.");return}var t=prompt("Note for this spot (e.g. low bridge, school zone, tight turn)");if(t&&t.trim()){rec.notes.push({la:rec.last[0],lo:rec.last[1],t:t.trim()});saveRec();L.circleMarker(rec.last,{radius:8,color:"#17312f",weight:2,fillColor:"#8BCBC5",fillOpacity:1}).addTo(layer)}};
 $("rStop").onclick=function(){
  if(!rec){closeMap();return}
  var r=rec;stopGps();
- if(r.pts.length<6){alert("That recording is too short, so it was discarded.");closeMap();return}
+ if(r.pts.length<6){alert("That recording is too short, so it was discarded.");lset("shiftTracker.rec","");closeMap();return}
  var name=prompt("Name this route (e.g. Route 12 outbound)");
- if(!name||!name.trim()){if(confirm("Discard this recording?")){closeMap();return}name=prompt("Name this route")||("Route "+new Date().toLocaleDateString("en-GB"))}
+ if(!name||!name.trim()){if(confirm("Discard this recording?")){lset("shiftTracker.rec","");closeMap();return}name=prompt("Name this route")||("Route "+new Date().toLocaleDateString("en-GB"))}
  var id="r"+Date.now().toString(36);
- setDoc(doc(db,"routes",id),{id:id,name:name.trim(),km:+(rLen(r.pts)/1000).toFixed(1),pts:r.pts,notes:r.notes,by:uid,created:Date.now()}).then(function(){closeMap()}).catch(function(){alert("Could not save the route. Check your connection and that you are an admin.");closeMap()})};
+ setDoc(doc(db,"routes",id),{id:id,name:name.trim(),km:+(rLen(r.pts)/1000).toFixed(1),pts:r.pts,notes:r.notes,by:uid,created:Date.now()}).then(function(){lset("shiftTracker.rec","");closeMap()}).catch(function(){alert("Could not save the route. Your recording is kept on this phone: open Routes and tap Resume to try again. Also check your connection and that you are an admin.");closeMap()})};
 $("rList").onclick=function(e){var f=e.target.dataset.follow,d=e.target.dataset.rdel;if(f)startFollow(f);if(d&&confirm("Delete this route?"))deleteDoc(doc(db,"routes",d)).catch(function(){alert("Could not delete the route.")})};
 function shrink(f){return new Promise(function(res,rej){var im=new Image(),u=URL.createObjectURL(f);im.onload=function(){var k=Math.min(1,640/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.6))};im.onerror=rej;im.src=u})}
 function mail(u){return u.toLowerCase()+"@shifttracker.app"}
 function msg(t){$("lMsg").textContent=t||""}
 function loading(){["home","duty","sum","routes"].forEach(function(x){$("v-"+x).classList.add("hide")});$("v-login").classList.remove("hide");document.querySelector("nav").classList.add("hide")}
-function authUI(on){$("lCard").classList.remove("hide");$("lLoad").classList.add("hide");["home","duty","sum","routes"].forEach(function(x){$("v-"+x).classList.add("hide")});$("v-login").classList.toggle("hide",on);document.querySelector("nav").classList.toggle("hide",!on);if(on)show("home")}
+function authUI(on){$("lCard").classList.remove("hide");$("lLoad").classList.add("hide");["home","duty","sum","routes"].forEach(function(x){$("v-"+x).classList.add("hide")});$("v-login").classList.toggle("hide",on);document.querySelector("nav").classList.toggle("hide",!on);if(on)show(startTab())}
 async function go(create){
  var u=$("lUser").value.trim(),p=$("lPass").value;
  if(!u||!p){msg("Enter your username and password.");return}
  if(!/^[A-Za-z0-9]+$/.test(u)){msg("Username can only contain letters and numbers.");return}
- try{msg("Please wait…");if(create)await createUserWithEmailAndPassword(auth,mail(u),p);else await signInWithEmailAndPassword(auth,mail(u),p);msg("");$("lPass").value=""}
+ touch(true);try{msg("Please wait…");if(create)await createUserWithEmailAndPassword(auth,mail(u),p);else await signInWithEmailAndPassword(auth,mail(u),p);msg("");$("lPass").value=""}
  catch(x){var c=(x&&x.code)||"";msg(c.indexOf("email-already")>=0?"That username already exists. Try signing in.":c.indexOf("weak")>=0?"Password must be at least 6 characters.":c.indexOf("network")>=0?"No connection. Try again.":create?"Could not create the account.":"Wrong username or password.")}}
 function migrate(){var k="shiftTracker.migrated."+uid;if(ls(k))return;var ids={};all.forEach(function(e){ids[e.id]=1});
  localOld.forEach(function(e){if(!ids[e.id]&&(!e.en||e.en===en)){e.en=en;putEntry(e)}});lset(k,"1")}
 $("lIn").onclick=function(){go(false)};$("lNew").onclick=function(){go(true)};
 $("signOut").onclick=function(){if(auth)signOut(auth)};
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
-loading();setTimeout(function(){if(!uid)authUI(false)},6000);
-if(firebaseConfig.apiKey.indexOf("PASTE")===0){msg("Setup needed: add the Firebase settings at the top of this file.")}
+if("serviceWorker" in navigator&&!nat)navigator.serviceWorker.register("sw.js").catch(function(){});
+var SIX=6*3600*1000;
+function touch(force){var n=Date.now();if(force||n-(+ls("shiftTracker.last")||0)>15000)lset("shiftTracker.last",String(n))}
+function stale(){var l=+ls("shiftTracker.last")||0;return l>0&&Date.now()-l>SIX}
+function saveSess(){lset("shiftTracker.sess",JSON.stringify({en:en,admin:admin}))}
+["pointerdown","keydown","touchstart"].forEach(function(t){document.addEventListener(t,function(){touch()},{passive:true})});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible")return;
+ if(uid&&auth&&stale()){signOut(auth);return}
+ touch(true);
+ if(watch!=null&&!nat){try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(function(w){wake=w}).catch(function(){})}catch(x){}}});
+var sess=null;try{sess=JSON.parse(ls("shiftTracker.sess")||"null")}catch(x){}
+var fresh=!!(sess&&sess.en&&!stale());
+if(fresh){en=sess.en;admin=!!sess.admin;authUI(true)}else loading();
+setTimeout(function(){if(!uid&&!fresh)authUI(false)},6000);
+if(firebaseConfig.apiKey.indexOf("PASTE")===0){authUI(false);msg("Setup needed: add the Firebase settings at the top of this file.")}
 else{
  var app=initializeApp(firebaseConfig);auth=getAuth(app);
  try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(x){db=getFirestore(app)}
- onAuthStateChanged(auth,async function(u){
+ var first=true;
+ function listen(){if(unsub){unsub();unsub=null}
+  var q=admin?collection(db,"entries"):query(collection(db,"entries"),where("en","==",en));
+  unsub=onSnapshot(q,function(sn){rows=sn.docs.map(function(d){return d.data()});all=rows.filter(function(r){return r.en===en});if(first){first=false;migrate()}render()},function(){})}
+ onAuthStateChanged(auth,function(u){
   if(unsub){unsub();unsub=null}if(unsubR){unsubR();unsubR=null}
-  if(!u){stopGps();uid=null;admin=false;all=[];rows=[];en="";resetForm();authUI(false);return}
-  uid=u.uid;en=(u.email||"").split("@")[0];admin=false;
-  try{admin=(await getDoc(doc(db,"admins",uid))).exists()}catch(x){}
-  var q=admin?collection(db,"entries"):query(collection(db,"entries"),where("en","==",en)),first=true;
-  unsub=onSnapshot(q,function(sn){rows=sn.docs.map(function(d){return d.data()});all=rows.filter(function(r){return r.en===en});if(first){first=false;migrate()}render()},function(){});
-  unsubR=onSnapshot(collection(db,"routes"),function(sn){routes=sn.docs.map(function(d){return d.data()}).sort(function(a,b){return a.name<b.name?-1:1});rRender()},function(){});authUI(true)})
+  if(!u){stopGps();uid=null;admin=false;all=[];rows=[];en="";lset("shiftTracker.sess","");resetForm();authUI(false);return}
+  if(stale()){signOut(auth);return}
+  uid=u.uid;var newEn=(u.email||"").split("@")[0];if(newEn!==en)admin=false;en=newEn;touch(true);saveSess();
+  authUI(true);listen();
+  unsubR=onSnapshot(collection(db,"routes"),function(sn){routes=sn.docs.map(function(d){return d.data()}).sort(function(a,b){return a.name<b.name?-1:1});rRender()},function(){});
+  getDoc(doc(db,"admins",uid)).then(function(d){var a=d.exists();if(a!==admin){admin=a;saveSess();listen();render();rRender()}}).catch(function(){})})
 }
 </script>
 </body>
