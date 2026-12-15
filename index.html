@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Shift Tracker</title>
+<title>Myles</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -50,7 +50,7 @@ nav button.on{color:var(--ac)}
 </head>
 <body>
 <main>
-<div class="brand"><img id="logo" alt="Mowasalat"><b>Shift Tracker</b></div>
+<div class="brand"><img id="logo" alt="Mowasalat"><b>Myles</b></div>
 <section id="v-login" class="hide">
 <h1>Sign in</h1>
 <div class="mu" id="lLoad">Loading…</div>
@@ -240,7 +240,7 @@ function closeMap(){stopGps();cur=null;rec=null;$("rMapWrap").classList.add("hid
 var nat=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()),BG=null;
 function startGps(cb0){var cb=function(p){touch();cb0(p)};
  if(nat){BG=BG||Capacitor.registerPlugin("BackgroundGeolocation");watch="pending";
-  BG.addWatcher({backgroundTitle:"Shift Tracker route",backgroundMessage:"Tracking your location for the route.",requestPermissions:true,stale:false,distanceFilter:5},function(l,e){
+  BG.addWatcher({backgroundTitle:"Myles route",backgroundMessage:"Tracking your location for the route.",requestPermissions:true,stale:false,distanceFilter:5},function(l,e){
    if(e){$("rStat").textContent=e.code==="NOT_AUTHORIZED"?"Location permission is needed.":"GPS error. Try again.";if(e.code==="NOT_AUTHORIZED"&&confirm("Open settings to allow location?"))BG.openSettings();return}
    cb({coords:{latitude:l.latitude,longitude:l.longitude,accuracy:l.accuracy}})}).then(function(id){if(watch==="pending")watch=id;else BG.removeWatcher({id:id})});
   return true}
