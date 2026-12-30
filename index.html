@@ -64,7 +64,7 @@ nav button.on{color:var(--ac)}
 </div></section>
 <section id="v-home">
 <div class="card"><div class="row" style="align-items:center"><div><div class="mu">Signed in as</div><b id="who"></b></div><button class="sec" id="signOut" style="flex:0 0 auto">Sign out</button></div></div>
-<div class="card"><div class="mu" id="hMonth"></div><div class="big" id="hTotal">0 h</div><div class="mu" id="hDays"></div></div>
+<div class="card"><div class="mu" id="hMonth"></div><div class="big" id="hTotal">0 h</div><div class="mu" id="hDays"></div><button class="sec hide" id="hClear" style="margin-top:10px;padding:6px 12px">Back to this month</button></div>
 <div class="card"><b>Recent days</b><div id="hList"></div></div>
 </section>
 
@@ -105,8 +105,11 @@ nav button.on{color:var(--ac)}
 </div>
 </section>
 <section id="v-sum" class="hide">
-<h1>Monthly summary</h1>
+<h1>Summary</h1>
 <div class="mnav"><button class="sec" id="mPrev">‹</button><b id="mLabel"></b><button class="sec" id="mNext">›</button></div>
+<div class="row"><div><label style="margin-top:0">From (DD/MM/YYYY)</label><input id="rFrom" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10"></div><div><label style="margin-top:0">To (DD/MM/YYYY)</label><input id="rTo" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10"></div></div>
+<div class="mu" id="rMsg" style="margin:6px 0 10px;min-height:18px"></div>
+<button class="sec hide" id="rClear" style="width:100%;margin-bottom:10px">Clear dates (use the month)</button>
 <select id="sScope" style="margin-bottom:10px"><option value="mine">My entries</option><option value="all">Everyone</option></select>
 <div class="card"><div id="sList"></div><div class="item"><b>Total: <span id="sTotal">0</span> h</b></div></div>
 <div class="row"><button class="sec" id="sCopy">Copy summary</button><button id="sDown" class="hide">Download copy</button></div>
@@ -145,7 +148,16 @@ var localOld=[];try{localOld=JSON.parse(ls(LSK)||"[]")||[]}catch(e){}
 function putEntry(e){e.uid=uid;e.en=en;var i=-1;all.forEach(function(x,k){if(x.id===e.id)i=k});if(i<0)all.push(e);else all[i]=e;render();
  return setDoc(doc(db,"entries",e.id),e).catch(function(){alert("Could not save. Check your connection and try again.")})}
 function delEntry(id){all=all.filter(function(x){return x.id!==id});render();deleteDoc(doc(db,"entries",id)).catch(function(){alert("Could not delete. Check your connection.")})}
-var drv=null;function mine(){return all}
+var drv=null,rng={from:null,to:null};
+function custom(){return !!(rng.from&&rng.to)}
+function inRange(e){var d=e.date||"",a=custom()?rng.from:ym(sm)+"-01",b=custom()?rng.to:ym(sm)+"-31";return d>=a&&d<=b}
+function rangeLabel(){return custom()?dmy(rng.from)+" – "+dmy(rng.to):mLabel(sm)}
+function rangeKey(){return custom()?rng.from+"_to_"+rng.to:ym(sm)}
+function applyRange(){var f=$("rFrom").value,t=$("rTo").value,msg="";rng.from=rng.to=null;
+ if(f.length===10&&t.length===10){var a=parse(f),b=parse(t);if(!a||!b)msg="Check the dates (DD/MM/YYYY).";else if(a>b)msg="The start date must come before the end date.";else{rng.from=a;rng.to=b}}
+ else if(f||t)msg="Enter both dates to use your own range.";
+ $("rMsg").textContent=msg;render()}
+function mine(){return all}
 function everyone(){return rows}
 
 var tab=null;function startTab(){var t=tab||ls("shiftTracker.tab");return["home","duty","sum","routes"].indexOf(t)>=0?t:"home"}
@@ -157,12 +169,12 @@ function eHTML(e,edit,who){
  var iss=(e.issues||[]).map(function(i){return '<div class="iss"><span class="tag'+(i.sev==="High"?" high":"")+'">'+esc(i.type)+' · '+esc(i.sev)+'</span> Bus '+esc(i.bus||"?")+(i.sess?' · '+esc(i.sess):'')+'<div>'+esc(i.desc)+'</div>'+(i.photo?'<img src="'+esc(i.photo)+'" alt="Issue photo">':'')+'</div>'}).join("");
  return '<div class="item"><b>'+dmy(e.date)+' · '+fmt(e.hours)+' h <span class="mu">('+(e.start||"–")+' – '+(e.end||"–")+')</span>'+(edit?'<button class="sec ed" data-edit="'+esc(e.id)+'">Edit</button>':'')+'</b>'+(who?'<div class="mu">EN '+esc(e.en||"—")+'</div>':'')+'<div>'+(e.crew?esc(e.crew):'<span class="mu">No crew board noted</span>')+'</div><div class="mu">Fleet: '+((e.buses||[]).length?esc(e.buses.join(", ")):"—")+'</div>'+iss+'</div>'}
 
-function scoped(){var arr=(admin&&$("sScope").value==="all")?everyone():mine();return arr.filter(function(e){return(e.date||"").slice(0,7)===ym(sm)}).sort(function(a,b){return a.date<b.date?-1:1})}
+function scoped(){var arr=(admin&&$("sScope").value==="all")?everyone():mine();return arr.filter(function(e){return inRange(e)}).sort(function(a,b){return a.date<b.date?-1:1})}
 
 function render(){
  $("who").textContent=en?"EN "+en:"";
- var now=new Date(),m=mine(),cur=m.filter(function(e){return(e.date||"").slice(0,7)===ym(now)}),t=cur.reduce(function(a,e){return a+e.hours},0);
- $("hMonth").textContent=mLabel(now)+" total";$("hTotal").textContent=fmt(t)+" h";$("hDays").textContent=cur.length+" day(s) logged";
+ var now=new Date(),m=mine(),cur=m.filter(function(e){return custom()?inRange(e):(e.date||"").slice(0,7)===ym(now)}),t=cur.reduce(function(a,e){return a+e.hours},0);
+ $("hMonth").textContent=(custom()?rangeLabel():mLabel(now))+" total";$("hTotal").textContent=fmt(t)+" h";$("hDays").textContent=cur.length+" day(s) logged"+(custom()?" · dates chosen in Summary":"");$("hClear").classList.toggle("hide",!custom());
  var rec=m.slice().sort(function(a,b){return a.date<b.date?1:-1}).slice(0,10);
  $("hList").innerHTML=rec.length?rec.map(function(e){return eHTML(e,true,false)}).join(""):'<div class="mu">Nothing logged yet.</div>';
  $("dEN").textContent=en?"EN: "+en:"";
@@ -172,7 +184,7 @@ function render(){
  $("iPhotoWrap").classList.toggle("hide",!assets);
  $("sDown").classList.toggle("hide",!dl);$("sScope").classList.toggle("hide",!admin);
  var all2=admin&&$("sScope").value==="all";if(!all2)drv=null;var ms=scoped();if(all2&&drv)ms=ms.filter(function(e){return e.en===drv});var mt=ms.reduce(function(a,e){return a+e.hours},0);
- $("mLabel").textContent=mLabel(sm);
+ $("mLabel").textContent=rangeLabel();$("rClear").classList.toggle("hide",!custom());
  if(all2&&!drv){var g={};ms.forEach(function(e){var k=e.en||"—";g[k]=g[k]||{d:0,h:0};g[k].d++;g[k].h+=e.hours});var ks=Object.keys(g).sort();
   $("sList").innerHTML=ks.length?ks.map(function(k){return '<div class="item" data-drv="'+esc(k)+'" style="cursor:pointer"><b>EN '+esc(k)+' <span class="mu">›</span></b><div class="mu">'+g[k].d+' day(s) · '+fmt(g[k].h)+' h</div></div>'}).join(""):'<div class="mu">No days logged this month.</div>'}
  else $("sList").innerHTML=(all2?'<div class="item"><button class="sec" id="sBack">‹ All drivers</button> <b>EN '+esc(drv)+'</b></div>':'')+(ms.length?ms.map(function(e){return eHTML(e,false,false)}).join(""):'<div class="mu">No days logged this month.</div>');
@@ -212,22 +224,27 @@ $("dSave").onclick=async function(){
 
 $("sScope").onchange=function(){drv=null;render()};
 $("sList").onclick=function(e){var it=e.target.closest&&e.target.closest("[data-drv]");if(it){drv=it.dataset.drv;render();return}if(e.target.id==="sBack"){drv=null;render()}};
-$("mPrev").onclick=function(){sm.setMonth(sm.getMonth()-1);render()};
-$("mNext").onclick=function(){sm.setMonth(sm.getMonth()+1);render()};
-function textSummary(){var ms=myMonth(),t=ms.reduce(function(a,e){return a+e.hours},0);return "EN "+repEn()+" · "+mLabel(sm)+"\n"+ms.map(function(e){return dmy(e.date)+" | "+(e.start||"-")+"-"+(e.end||"-")+" | "+fmt(e.hours)+" h | "+(e.crew||"-")+" | Fleet: "+((e.buses||[]).join(", ")||"-")}).join("\n")+"\nTotal: "+fmt(t)+" h"}
+$("mPrev").onclick=function(){sm.setMonth(sm.getMonth()-1);$("rFrom").value="";$("rTo").value="";applyRange()};
+$("mNext").onclick=function(){sm.setMonth(sm.getMonth()+1);$("rFrom").value="";$("rTo").value="";applyRange()};
+$("rFrom").oninput=function(){mask(this);applyRange()};$("rTo").oninput=function(){mask(this);applyRange()};
+function clearRange(){$("rFrom").value="";$("rTo").value="";applyRange()}
+$("rClear").onclick=clearRange;$("hClear").onclick=clearRange;
+function textSummary(){var ms=myMonth(),t=ms.reduce(function(a,e){return a+e.hours},0);return "EN "+repEn()+" · "+rangeLabel()+"\n"+ms.map(function(e){return dmy(e.date)+" | "+(e.start||"-")+"-"+(e.end||"-")+" | "+fmt(e.hours)+" h | "+(e.crew||"-")+" | Fleet: "+((e.buses||[]).join(", ")||"-")}).join("\n")+"\nTotal: "+fmt(t)+" h"}
 function repEn(){return(admin&&drv&&$("sScope").value==="all")?drv:en}
-function myMonth(){return(repEn()===en?mine():everyone().filter(function(e){return e.en===repEn()})).filter(function(e){return(e.date||"").slice(0,7)===ym(sm)}).sort(function(a,b){return a.date<b.date?-1:1})}
+function myMonth(){return(repEn()===en?mine():everyone().filter(function(e){return e.en===repEn()})).filter(function(e){return inRange(e)}).sort(function(a,b){return a.date<b.date?-1:1})}
 $("sCopy").onclick=function(){
  var ms=myMonth(),t=ms.reduce(function(a,e){return a+e.hours},0);
- var tx="EN "+(repEn()||"—")+" · "+mLabel(sm)+"\n"+ms.map(function(e){return dmy(e.date)+" | "+(e.start||"-")+"-"+(e.end||"-")+" | "+fmt(e.hours)+" h | "+(e.crew||"-")+" | Fleet: "+((e.buses||[]).join(", ")||"-")}).join("\n")+"\nTotal: "+fmt(t)+" h";
+ var tx="EN "+(repEn()||"—")+" · "+rangeLabel()+"\n"+ms.map(function(e){return dmy(e.date)+" | "+(e.start||"-")+"-"+(e.end||"-")+" | "+fmt(e.hours)+" h | "+(e.crew||"-")+" | Fleet: "+((e.buses||[]).join(", ")||"-")}).join("\n")+"\nTotal: "+fmt(t)+" h";
  try{navigator.clipboard.writeText(tx).then(function(){$("sCopy").textContent="Copied ✓"})}catch(x){alert(tx)}};
 $("sDown").onclick=async function(){
  if(!en){alert("Enter your employee number (EN) on the Home tab first.");return}
- var ms=myMonth(),t=ms.reduce(function(a,e){return a+e.hours},0),title="Shift report – EN "+repEn()+" – "+mLabel(sm);
+ var ms=myMonth(),t=ms.reduce(function(a,e){return a+e.hours},0),title="Shift report – EN "+repEn()+" – "+rangeLabel();
  var rows=ms.map(function(e){return "<tr><td>"+dmy(e.date)+"</td><td>"+esc(e.start)+" – "+esc(e.end)+"</td><td>"+fmt(e.hours)+"</td><td>"+esc(e.crew)+"</td><td>"+esc((e.buses||[]).join(", "))+"</td><td>"+(e.issues||[]).map(function(i){return esc(i.type+" ("+i.sev+"), bus "+(i.bus||"?")+": "+i.desc)+(i.photo?" [photo]":"")}).join("<br>")+"</td></tr>"}).join("");
  var html='<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{font-family:system-ui,sans-serif;margin:20px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top;font-size:14px}th{background:#7a1c34;color:#fff}h1{color:#7a1c34}</style></head><body><img src="'+LOGO+'" alt="Mowasalat" style="height:54px"><h1>'+esc(title)+'</h1><p>Employee number: <b>'+esc(repEn())+'</b> · Total hours: <b>'+fmt(t)+'</b></p><table><tr><th>Date</th><th>Time</th><th>Hours</th><th>Crew Board</th><th>Fleet</th><th>Damage / issues</th></tr>'+rows+'</table></body></html>';
- var fname="EN"+repEn().replace(/[^\w-]/g,"")+"_"+ym(sm)+".html";
- if(nat){try{var FS=Capacitor.registerPlugin("Filesystem"),SH=Capacitor.registerPlugin("Share"),wr=await FS.writeFile({path:fname,data:html,directory:"CACHE",encoding:"utf8"});await SH.share({title:title,text:title,url:wr.uri,dialogTitle:"Send report"});return}catch(x){if(/cancel/i.test(String((x&&x.message)||x)))return}
+ var fname="EN"+repEn().replace(/[^\w-]/g,"")+"_"+rangeKey()+".html";
+ if(nat){try{var AL=Capacitor.registerPlugin("AppLauncher"),pay={f:fname,en:repEn(),t:title,tot:fmt(t),r:ms.map(function(e){return{d:dmy(e.date),s:e.start||"",e:e.end||"",h:fmt(e.hours),c:e.crew||"",b:(e.buses||[]).join(", "),i:(e.issues||[]).map(function(i){return{t:i.type,v:i.sev,u:i.bus||"",x:i.desc||"",p:i.photo?1:0}})}})},b64=btoa(unescape(encodeURIComponent(JSON.stringify(pay)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+   await AL.openUrl({url:new URL("report.html",location.href).href+"#"+b64});return}catch(x0){}
+  try{var FS=Capacitor.registerPlugin("Filesystem"),SH=Capacitor.registerPlugin("Share"),wr=await FS.writeFile({path:fname,data:html,directory:"CACHE",encoding:"utf8"});await SH.share({title:title,text:title,url:wr.uri,dialogTitle:"Send report"});return}catch(x){if(/cancel/i.test(String((x&&x.message)||x)))return}
   try{await navigator.clipboard.writeText(textSummary());alert("Sharing is not available in this version of the app, so the summary was copied. Paste it into WhatsApp or an email.")}catch(y){alert("Could not share the report.")}return}
  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([html],{type:"text/html"}));a.download=fname;document.body.appendChild(a);a.click();a.remove()};
 
