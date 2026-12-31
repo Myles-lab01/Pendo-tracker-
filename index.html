@@ -35,7 +35,7 @@ button.ed{float:right;padding:4px 12px;font-size:14px}
 .item{border-top:1px solid var(--bd);padding:10px 0}.item:first-child{border-top:0}
 .item b{display:block}
 .iss{margin-top:6px;padding-left:8px;border-left:3px solid var(--bd);font-size:14px}
-.iss img{max-width:110px;border-radius:6px;display:block;margin-top:4px;cursor:zoom-in}.lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:flex;align-items:center;justify-content:center}.lb.hide{display:none}.lb img{max-width:96%;max-height:92%;border-radius:8px}
+.iss img{max-width:110px;border-radius:6px;display:block;margin-top:4px;cursor:zoom-in}.today{border-left:4px solid var(--btn);padding-left:10px}.lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:flex;align-items:center;justify-content:center}.lb.hide{display:none}.lb img{max-width:96%;max-height:92%;border-radius:8px}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:2px solid var(--btn);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav button{flex:1;background:none;color:var(--mu);border-radius:0;padding:14px 4px;font-size:13px}
 nav button.on{color:var(--ac)}
@@ -64,6 +64,7 @@ nav button.on{color:var(--ac)}
 </div></section>
 <section id="v-home">
 <div class="card"><div class="row" style="align-items:center"><div><div class="mu">Signed in as</div><b id="who"></b></div><button class="sec" id="signOut" style="flex:0 0 auto">Sign out</button></div></div>
+<div class="card hide" id="hDuty"></div>
 <div class="card"><div class="mu" id="hMonth"></div><div class="big" id="hTotal">0 h</div><div class="mu" id="hDays"></div><button class="sec hide" id="hClear" style="margin-top:10px;padding:6px 12px">Back to this month</button></div>
 <div class="card"><b>Recent days</b><div id="hList"></div></div>
 </section>
@@ -73,6 +74,7 @@ nav button.on{color:var(--ac)}
 <div class="card">
 <div class="mu" id="dEN"></div>
 <label>Date (DD/MM/YYYY)</label><input id="dDate" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10">
+<button class="sec hide" id="dRoster" style="width:100%;margin-top:8px">Fill from roster</button>
 <div class="row"><div><label>Start time</label><input type="time" id="dStart"></div><div><label>End time</label><input type="time" id="dEnd"></div></div>
 <div class="mu" id="dHrs" style="margin-top:6px"></div>
 <label>Crew Board</label><textarea id="dCrew"></textarea>
@@ -104,6 +106,17 @@ nav button.on{color:var(--ac)}
 <div class="row" style="margin-top:8px"><button class="sec" id="rCenter">Recenter</button><button class="sec hide" id="rNote">Add note</button><button class="del" id="rStop">Stop</button></div>
 </div>
 </section>
+<section id="v-roster" class="hide">
+<h1>My duties</h1>
+<div class="card"><div id="rosList"></div></div>
+<div class="card hide" id="rosAdmin"><b>Load roster files</b>
+<div class="mu" style="margin:6px 0 10px">Choose the roster PDFs, one for each day (up to 7). Names are read but never saved. Only the employee number, duty and times are stored. Loading a day again replaces it.</div>
+<input type="file" id="rosFiles" accept="application/pdf,.pdf" multiple>
+<div class="mu">Select no more than 7 PDF files at a time. If any file cannot be read, correct it before saving.</div>
+<button class="sec" id="rosRead" style="width:100%;margin-top:10px">Read files</button>
+<div class="mu" id="rosOut" style="margin-top:8px;line-height:1.7"></div>
+<button class="hide" id="rosSave" style="width:100%;margin-top:8px">Save to the app</button></div>
+</section>
 <section id="v-sum" class="hide">
 <h1>Summary</h1>
 <div class="mnav"><button class="sec" id="mPrev">‹</button><b id="mLabel"></b><button class="sec" id="mNext">›</button></div>
@@ -118,14 +131,14 @@ nav button.on{color:var(--ac)}
 <div class="credit">created by 2022623</div>
 <div id="lb" class="lb hide"><img alt="Photo"></div>
 <nav>
-<button data-v="home" class="on">Home</button><button data-v="duty">Duty</button><button data-v="sum">Summary</button><button data-v="routes">Routes</button>
+<button data-v="home" class="on">Home</button><button data-v="duty">Duty</button><button data-v="sum">Summary</button><button data-v="routes">Routes</button><button data-v="roster">Roster</button>
 </nav>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,doc,getDoc,setDoc,deleteDoc,collection,query,where,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,doc,getDoc,setDoc,deleteDoc,collection,query,where,onSnapshot,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyBFzBur3wiiLuki9hd00ZVmqF_GBrvLzsw",authDomain:"pendo-shift-tracker.firebaseapp.com",projectId:"pendo-shift-tracker",appId:"1:669550722952:web:8e05e8b07302689df2c43d"};
-var db=null,auth=null,rows=[],unsub=null;
+var db=null,auth=null,rows=[],unsub=null,ros=[],unsubRos=null,rosPending=[];
 var LSK="shiftTracker.v2",ENK="shiftTracker.en",all=[],en="",uid=null,admin=false,assets=true,dl=true,editing=null,buses=[],issues=[],sm=new Date();sm.setDate(1);
 function $(i){return document.getElementById(i)}
 function ls(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -160,8 +173,8 @@ function applyRange(){var f=$("rFrom").value,t=$("rTo").value,msg="";rng.from=rn
 function mine(){return all}
 function everyone(){return rows}
 
-var tab=null;function startTab(){var t=tab||ls("shiftTracker.tab");return["home","duty","sum","routes"].indexOf(t)>=0?t:"home"}
-function show(v){tab=v;lset("shiftTracker.tab",v);["home","duty","sum","routes"].forEach(function(x){$("v-"+x).classList.toggle("hide",x!==v)});
+var tab=null;function startTab(){var t=tab||ls("shiftTracker.tab");return["home","duty","sum","routes","roster"].indexOf(t)>=0?t:"home"}
+function show(v){tab=v;lset("shiftTracker.tab",v);["home","duty","sum","routes","roster"].forEach(function(x){$("v-"+x).classList.toggle("hide",x!==v)});
  document.querySelectorAll("nav button").forEach(function(b){b.classList.toggle("on",b.dataset.v===v)});render();if(v==="routes"){rRender();setTimeout(function(){map&&map.invalidateSize()},60)}}
 document.querySelectorAll("nav button").forEach(function(b){b.onclick=function(){show(b.dataset.v)}});
 
@@ -171,7 +184,7 @@ function eHTML(e,edit,who){
 
 function scoped(){var arr=(admin&&$("sScope").value==="all")?everyone():mine();return arr.filter(function(e){return inRange(e)}).sort(function(a,b){return a.date<b.date?-1:1})}
 
-function render(){
+function render(){rosRender();
  $("who").textContent=en?"EN "+en:"";
  var now=new Date(),m=mine(),cur=m.filter(function(e){return custom()?inRange(e):(e.date||"").slice(0,7)===ym(now)}),t=cur.reduce(function(a,e){return a+e.hours},0);
  $("hMonth").textContent=(custom()?rangeLabel():mLabel(now))+" total";$("hTotal").textContent=fmt(t)+" h";$("hDays").textContent=cur.length+" day(s) logged"+(custom()?" · dates chosen in Summary":"");$("hClear").classList.toggle("hide",!custom());
@@ -191,7 +204,7 @@ function render(){
  $("sTotal").textContent=fmt(mt);
 }
 
-$("dDate").oninput=function(){mask(this)};
+$("dDate").oninput=function(){mask(this);dBtn()};
 $("dStart").oninput=$("dEnd").oninput=render;
 $("dAdd").onclick=function(){var v=$("dBus").value.trim();if(v&&buses.indexOf(v)<0)buses.push(v);$("dBus").value="";render()};
 $("dBuses").onclick=function(e){var i=e.target.dataset.bi;if(i!==undefined){e.preventDefault();buses.splice(+i,1);render()}};
@@ -318,11 +331,81 @@ $("rStop").onclick=function(){
  var id="r"+Date.now().toString(36);
  setDoc(doc(db,"routes",id),{id:id,name:name.trim(),km:+(rLen(r.pts)/1000).toFixed(1),pts:r.pts,notes:r.notes,by:uid,created:Date.now()}).then(function(){lset("shiftTracker.rec","");closeMap()}).catch(function(){alert("Could not save the route. Your recording is kept on this phone: open Routes and tap Resume to try again. Also check your connection and that you are an admin.");closeMap()})};
 $("rList").onclick=function(e){var f=e.target.dataset.follow,d=e.target.dataset.rdel;if(f)startFollow(f);if(d&&confirm("Delete this route?"))deleteDoc(doc(db,"routes",d)).catch(function(){alert("Could not delete the route.")})};
+function rosLines(items){
+ items=items.slice().sort(function(a,b){return b.y-a.y||a.x-b.x});var lines=[],cur=null;
+ items.forEach(function(it){if(!cur||Math.abs(cur.y-it.y)>4){cur={y:it.y,a:[]};lines.push(cur)}cur.a.push(it)});
+ lines.forEach(function(l){l.a.sort(function(p,q){return p.x-q.x})});return lines}
+var MONTHS=["january","february","march","april","may","june","july","august","september","october","november","december"];
+function isTime(s){return /^\d{1,2}:\d{2}$/.test(s)}
+function rosParse(lines){
+ var date=null,pc=null,rows=[];
+ lines.forEach(function(l){
+  var txt=l.a.map(function(i){return i.s}).join(" ");
+  if(!date){var m=/(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i.exec(txt);if(m)date=m[3]+"-"+String(MONTHS.indexOf(m[2].toLowerCase())+1).padStart(2,"0")+"-"+String(+m[1]).padStart(2,"0")}
+  var hs=l.a.filter(function(i){return /^(sign\s*on\s*point|sign|on|point)$/i.test(i.s.trim())});
+  if(hs.length&&/point/i.test(txt)&&/duty/i.test(txt)){var x0=Math.min.apply(null,hs.map(function(i){return i.x})),x1=Math.max.apply(null,hs.map(function(i){return i.x+i.w}));pc=(x0+x1)/2}
+ });
+ if(pc==null)return{date:date,rows:[],error:"header"};
+ var ps=pc-60;
+ lines.forEach(function(l){
+  var a=l.a;if(a.length<3||!/^\d{3,7}$/.test(a[0].s.trim()))return;
+  var pre=[],post=[];a.slice(1).forEach(function(i){(i.x>=ps?post:pre).push(i)});
+  var others=pre.filter(function(i){return !isTime(i.s.trim())}),tp=pre.filter(function(i){return isTime(i.s.trim())}),to=post.filter(function(i){return isTime(i.s.trim())});
+  var duty=others.length?others[others.length-1].s.trim():"";if(!duty)return;
+  rows.push({en:a[0].s.trim(),duty:duty,inT:tp.length?tp[0].s.trim().padStart(5,"0"):"",outT:(tp.length&&to.length)?to[0].s.trim().padStart(5,"0"):"",pt:post.filter(function(i){return !isTime(i.s.trim())}).map(function(i){return i.s.trim()}).join(" ")})
+ });
+ return{date:date,rows:rows}}
+
+var CODE_LABELS={DO:"Day off",ALV:"Annual leave",NONR:"Non return"};
+function dutyLabel(c){var u=(c||"").toUpperCase();if(CODE_LABELS[u])return CODE_LABELS[u];if(/^(STB|SB)/.test(u))return"Stand by";if(/^WD/.test(u))return"Washing duty";if(/^FAM/.test(u))return"Familiarisation";return String(c||"").replace(/_/g," ")}
+function isCoded(c){var u=(c||"").toUpperCase();return !!CODE_LABELS[u]||/^(STB|SB|WD|FAM)/.test(u)}
+function tOut(t){if(!t)return"";var h=+t.slice(0,2);return h>=24?pad(h-24)+t.slice(2)+" (next day)":t}
+function dayName(d){return new Date(d+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short"})}
+function rosterFor(d){return ros.filter(function(r){return r.date===d})[0]||null}
+function rosHTML(r,withDate){var lab=dutyLabel(r.duty);
+ return '<b>'+(withDate?dayName(r.date)+" "+dmy(r.date)+" · ":"")+esc(lab)+(isCoded(r.duty)?' <span class="mu">('+esc(r.duty)+')</span>':'')+'</b>'
+  +(r.inT?'<div>Sign in <b>'+esc(r.inT)+'</b> · Sign off <b>'+esc(tOut(r.outT)||"–")+'</b></div>':'')+(r.pt&&r.inT?'<div class="mu">'+esc(r.pt)+'</div>':'')}
+function rosRender(){var today=iso(new Date()),list=ros.filter(function(r){return r.date>=today}).sort(function(a,b){return a.date<b.date?-1:1}).slice(0,14),t=rosterFor(today);
+ $("hDuty").classList.toggle("hide",!t);if(t)$("hDuty").innerHTML='<div class="mu">Today</div>'+rosHTML(t,false);
+ $("rosList").innerHTML=list.length?list.map(function(r){return '<div class="item'+(r.date===today?" today":"")+'">'+rosHTML(r,true)+'</div>'}).join(""):'<div class="mu">No duties yet. Your duties appear here once the admin loads the roster.</div>';
+ $("rosAdmin").classList.toggle("hide",!admin);dBtn()}
+function dBtn(){var d=parse($("dDate").value),r=d&&rosterFor(d);$("dRoster").classList.toggle("hide",!(r&&r.inT))}
+$("dRoster").onclick=function(){var d=parse($("dDate").value),r=d&&rosterFor(d);if(!r||!r.inT)return;$("dStart").value=r.inT;var h=+(r.outT||"00:00").slice(0,2);$("dEnd").value=r.outT?pad(h%24)+r.outT.slice(2):"";$("dCrew").value=String(r.duty).replace(/_/g," ").toUpperCase();render()};
+var pdfjsP=null;
+function loadPdfjs(){if(!pdfjsP)pdfjsP=import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs").then(function(m){m.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";return m});return pdfjsP}
+async function readPdf(file){var m=await loadPdfjs(),pdf=await m.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,items=[];
+ for(var p=1;p<=pdf.numPages;p++){var tc=await(await pdf.getPage(p)).getTextContent();tc.items.forEach(function(it){if(it.str&&it.str.trim())items.push({s:it.str,x:it.transform[4],y:it.transform[5]-p*10000,w:it.width})})}
+ return rosParse(rosLines(items))}
+$("rosFiles").onchange=function(){var fs=$("rosFiles").files;$("rosSave").classList.add("hide");rosPending=[];
+ if(fs.length>7){alert("Please select no more than 7 roster PDFs.");$("rosFiles").value="";$("rosOut").textContent="Select up to 7 PDF files, one for each day.";return}
+ $("rosOut").textContent=fs.length?fs.length+" PDF file(s) selected.":""};
+$("rosRead").onclick=async function(){var fs=$("rosFiles").files;if(!fs.length){alert("Choose the roster PDF files first.");return}
+ if(fs.length>7){alert("Please select no more than 7 roster PDFs.");return}
+ rosPending=[];var out=[],failed=false;$("rosSave").classList.add("hide");$("rosRead").disabled=true;
+ for(var i=0;i<fs.length;i++){$("rosOut").textContent="Reading "+(i+1)+" of "+fs.length+"…";
+  try{if(!/\.pdf$/i.test(fs[i].name)){failed=true;out.push("✗ "+fs[i].name+": file is not a PDF");continue}
+   var r=await readPdf(fs[i]);if(r.error||!r.date||!r.rows.length){failed=true;out.push("✗ "+fs[i].name+": could not read the roster date or driver rows");}else{var duplicate=rosPending.some(function(x){return x.date===r.date});rosPending=rosPending.filter(function(x){return x.date!==r.date});rosPending.push(r);out.push("✓ "+dmy(r.date)+": "+r.rows.length+" drivers"+(duplicate?" (duplicate date: latest selected file kept)":""))}}
+  catch(e){failed=true;out.push("✗ "+fs[i].name+": PDF could not be opened. Check the file and internet connection.")}}
+ $("rosRead").disabled=false;$("rosOut").innerHTML=out.map(esc).join("<br>");
+ if(failed){rosPending=[];$("rosOut").innerHTML+="<br><b>Not ready to save.</b> Fix or remove the failed file(s), then tap Read files again."}
+ else if(rosPending.length)$("rosSave").classList.remove("hide")};
+$("rosSave").onclick=async function(){if(!rosPending.length)return;var b=$("rosSave");b.disabled=true;var yest=iso(new Date(Date.now()-864e5));
+ try{
+  for(var i=0;i<rosPending.length;i++){var r=rosPending[i];$("rosOut").textContent="Saving "+dmy(r.date)+"…";
+   var old=await getDocs(query(collection(db,"roster"),where("date","==",r.date))),ops=[];
+   old.docs.forEach(function(d){ops.push(["d",d.ref])});
+   r.rows.forEach(function(x){ops.push(["s",doc(db,"roster",r.date+"_"+x.en),{date:r.date,en:x.en,duty:x.duty,inT:x.inT,outT:x.outT,pt:x.pt}])});
+   for(var k=0;k<ops.length;k+=400){var wb=writeBatch(db);ops.slice(k,k+400).forEach(function(o){if(o[0]==="d")wb.delete(o[1]);else wb.set(o[1],o[2])});await wb.commit()}}
+  var olds=await getDocs(query(collection(db,"roster"),where("date","<",yest)));
+  for(var j=0;j<olds.docs.length;j+=400){var w2=writeBatch(db);olds.docs.slice(j,j+400).forEach(function(d){w2.delete(d.ref)});await w2.commit()}
+  $("rosOut").textContent="Saved "+rosPending.length+" roster day(s). Drivers can now see their duties.";rosPending=[];b.classList.add("hide");$("rosFiles").value=""
+ }catch(e){$("rosOut").textContent="Save failed: "+(e&&e.code?e.code:"check connection, admin access and Firestore rules")+". Any earlier days in this upload may already have been saved. You can safely read and save the files again."}
+ b.disabled=false};
 function shrink(f){return new Promise(function(res,rej){var im=new Image(),u=URL.createObjectURL(f);im.onload=function(){var k=Math.min(1,640/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.6))};im.onerror=rej;im.src=u})}
 function mail(u){return u.toLowerCase()+"@shifttracker.app"}
 function msg(t){$("lMsg").textContent=t||""}
-function loading(){["home","duty","sum","routes"].forEach(function(x){$("v-"+x).classList.add("hide")});$("v-login").classList.remove("hide");document.querySelector("nav").classList.add("hide")}
-function authUI(on){$("lCard").classList.remove("hide");$("lLoad").classList.add("hide");["home","duty","sum","routes"].forEach(function(x){$("v-"+x).classList.add("hide")});$("v-login").classList.toggle("hide",on);document.querySelector("nav").classList.toggle("hide",!on);if(on)show(startTab())}
+function loading(){["home","duty","sum","routes","roster"].forEach(function(x){$("v-"+x).classList.add("hide")});$("v-login").classList.remove("hide");document.querySelector("nav").classList.add("hide")}
+function authUI(on){$("lCard").classList.remove("hide");$("lLoad").classList.add("hide");["home","duty","sum","routes","roster"].forEach(function(x){$("v-"+x).classList.add("hide")});$("v-login").classList.toggle("hide",on);document.querySelector("nav").classList.toggle("hide",!on);if(on)show(startTab())}
 async function go(create){
  var u=$("lUser").value.trim(),p=$("lPass").value;
  if(!u||!p){msg("Enter your username and password.");return}
@@ -357,11 +440,11 @@ else{
   var q=admin?collection(db,"entries"):query(collection(db,"entries"),where("en","==",en));
   unsub=onSnapshot(q,function(sn){rows=sn.docs.map(function(d){return d.data()});all=rows.filter(function(r){return r.en===en});if(first){first=false;migrate()}render()},function(){})}
  onAuthStateChanged(auth,function(u){
-  if(unsub){unsub();unsub=null}if(unsubR){unsubR();unsubR=null}
-  if(!u){stopGps();uid=null;admin=false;all=[];rows=[];en="";lset("shiftTracker.sess","");resetForm();authUI(false);return}
+  if(unsub){unsub();unsub=null}if(unsubR){unsubR();unsubR=null}if(unsubRos){unsubRos();unsubRos=null}
+  if(!u){stopGps();uid=null;admin=false;all=[];rows=[];ros=[];en="";lset("shiftTracker.sess","");resetForm();authUI(false);return}
   if(stale()){signOut(auth);return}
   uid=u.uid;var newEn=(u.email||"").split("@")[0];if(newEn!==en)admin=false;en=newEn;touch(true);saveSess();
-  authUI(true);listen();
+  authUI(true);listen();unsubRos=onSnapshot(query(collection(db,"roster"),where("en","==",en)),function(sn){ros=sn.docs.map(function(d){return d.data()});render()},function(){});
   unsubR=onSnapshot(collection(db,"routes"),function(sn){routes=sn.docs.map(function(d){return d.data()}).sort(function(a,b){return a.name<b.name?-1:1});rRender()},function(){});
   getDoc(doc(db,"admins",uid)).then(function(d){var a=d.exists();if(a!==admin){admin=a;saveSess();listen();render();rRender()}}).catch(function(){})})
 }
