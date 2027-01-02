@@ -341,7 +341,10 @@ function rosParse(lines){
  var date=null,pc=null,rows=[];
  lines.forEach(function(l){
   var txt=l.a.map(function(i){return i.s}).join(" ");
-  if(!date){var m=/(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i.exec(txt);if(m)date=m[3]+"-"+String(MONTHS.indexOf(m[2].toLowerCase())+1).padStart(2,"0")+"-"+String(+m[1]).padStart(2,"0")}
+  if(!date){var M="(January|February|March|April|May|June|July|August|September|October|November|December)",
+   a1=new RegExp("\\b(\\d{1,2})\\s+"+M+"\\s+(\\d{4})","i").exec(txt),a2=new RegExp(M+"\\s+(\\d{1,2})\\s*,?\\s*(\\d{4})","i").exec(txt);
+   var dd=a1?a1[1]:a2&&a2[2],mm=a1?a1[2]:a2&&a2[1],yy=a1?a1[3]:a2&&a2[3];
+   if(dd)date=yy+"-"+String(MONTHS.indexOf(mm.toLowerCase())+1).padStart(2,"0")+"-"+String(+dd).padStart(2,"0")}
   var hs=l.a.filter(function(i){return /^(sign\s*on\s*point|sign|on|point)$/i.test(i.s.trim())});
   if(hs.length&&/point/i.test(txt)&&/duty/i.test(txt)){var x0=Math.min.apply(null,hs.map(function(i){return i.x})),x1=Math.max.apply(null,hs.map(function(i){return i.x+i.w}));pc=(x0+x1)/2}
  });
